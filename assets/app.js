@@ -1,5 +1,59 @@
 
 (() => {
+  if (window === window.top && /^https?:$/.test(location.protocol)) {
+    const root = new URL('../', new URL(document.body.dataset.searchIndex, location.href));
+    const frame = document.createElement('iframe');
+    frame.title = '忒斯弥尔 Wiki 阅读区';
+    frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;display:block';
+
+    function isWikiPage(url) {
+      if (url.origin !== root.origin || !url.pathname.startsWith(root.pathname)) return false;
+      const path = url.pathname.slice(root.pathname.length);
+      return path === '' || path === 'index.html' ||
+        (path.startsWith('pages/') && (path.endsWith('/') || path.endsWith('/index.html')));
+    }
+
+    function readingUrl() {
+      const current = new URL(location.href);
+      const saved = history.state?.wikiPage;
+      const restored = saved && current.href === root.href ? new URL(saved, root) : current;
+      const url = isWikiPage(restored) ? restored : new URL(root);
+      if (url.pathname.endsWith('/')) url.pathname += 'index.html';
+      return url;
+    }
+
+    const first = readingUrl();
+    // 旧书签先解析出词条和章节，再将地址栏统一到项目首页。
+    const stylesheet = document.querySelector('link[rel="stylesheet"]');
+    stylesheet.href = stylesheet.href;
+    history.replaceState({wikiPage:first.href}, '', root);
+    frame.addEventListener('load', () => {
+      const doc = frame.contentDocument;
+      if (!doc) return;
+      document.title = doc.title;
+      doc.addEventListener('click', event => {
+        const link = event.target.closest('a[href]');
+        if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+            event.shiftKey || event.altKey || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+        const url = new URL(link.href);
+        if (!isWikiPage(url)) {
+          link.target = '_top';
+          return;
+        }
+        event.preventDefault();
+        if (url.pathname.endsWith('/')) url.pathname += 'index.html';
+        if (history.state?.wikiPage !== url.href) history.pushState({wikiPage:url.href}, '', root);
+        frame.contentWindow.location.replace(url);
+      });
+    });
+    window.addEventListener('popstate', () => {
+      const url = readingUrl();
+      if (frame.contentWindow.location.href !== url.href) frame.contentWindow.location.replace(url);
+    });
+    frame.src = first.href;
+    document.body.replaceChildren(frame);
+    return;
+  }
   const tocToggle = document.querySelector('[data-toc-toggle]');
   const pageToc = document.querySelector('[data-page-toc]');
   const setTocOpen = open => {
